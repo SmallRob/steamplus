@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#061321">
+<title>全新官网正在搭建 · SteamPlus（原 SteamKit）</title>
+<meta name="description" content="SteamKit 浏览器扩展正式升级为 SteamPlus。全新官网正在搭建中，上线前可继续访问原 SteamKit 扩展站。">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='110' fill='%230b223b'/%3E%3Cpath d='M120 160h170a75 75 0 0 1 0 150H210' fill='none' stroke='%233b9ae8' stroke-width='64' stroke-linecap='round'/%3E%3Ccircle cx='365' cy='225' r='55' fill='%23fff'/%3E%3Ccircle cx='195' cy='365' r='48' fill='%23fff'/%3E%3Cpath d='M195 365 365 225' stroke='%23fff' stroke-width='60' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://miaoda.feishu.cn" crossorigin>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700;900&display=swap">
+<style>
+:root {
+  --edge: clamp(24px, 6.5vw, 110px);
+  --ink: #f4f9ff;
+  --ink-soft: #c7dcef;
+  --accent: #9cdedc;
+  --sun: #ffd58a;
+  --font-ui: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, monospace;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { background: #061321; color: var(--ink); font-family: var(--font-ui); -webkit-font-smoothing: antialiased; }
+body { margin: 0; min-height: 100svh; overflow-x: hidden; background: #061321; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; }
+
+/* ---------- 画布与纹理层 ---------- */
+#world {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  display: block; z-index: 0;
+}
+#formation {
+  position: fixed; inset: 0; width: 100%; height: 100%;
+  display: block; z-index: 6; pointer-events: none;
+}
+.scrim {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0;
+  background:
+    linear-gradient(90deg, rgba(5,17,30,.82) 0%, rgba(5,17,30,.52) 32%, rgba(5,17,30,.12) 62%, rgba(5,17,30,0) 82%),
+    linear-gradient(180deg, rgba(4,14,26,.5) 0%, rgba(4,14,26,0) 22%, rgba(4,14,26,0) 75%, rgba(4,14,26,.48) 100%);
+}
+.grain {
+  position: fixed; inset: 0; z-index: 30; pointer-events: none; opacity: .045;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- 开场中央 Logo ---------- */
+.seed-wrap {
+  position: fixed;
+  left: 50%; top: 45%;
+  width: clamp(220px, 25vw, 310px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  z-index: 5;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+.seed { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 22px 50px rgba(0,0,0,.5)) drop-shadow(0 0 34px rgba(46,150,230,.22)); }
+
+.boot-caption {
+  position: fixed;
+  left: 50%; top: calc(45% + clamp(130px, 14.5vw, 185px));
+  transform: translateX(-50%);
+  z-index: 7;
+  text-align: center;
+  pointer-events: none;
+}
+.boot-line { font-size: 14px; letter-spacing: .22em; color: #cbe6fa; font-weight: 500; margin-bottom: 10px; min-height: 21px; }
+.boot-sub { font-family: var(--font-mono); font-size: 10px; letter-spacing: .26em; color: rgba(156,205,235,.42); }
+.boot-bar { width: 160px; height: 2px; background: rgba(120,190,240,.12); margin: 16px auto 0; border-radius: 2px; overflow: hidden; }
+.boot-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #2d90e8, #9cdedc, #ffd58a); box-shadow: 0 0 12px #6ec6ff; }
+
+.skip-boot {
+  position: fixed; top: 26px; right: var(--edge); z-index: 40;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .14em;
+  color: rgba(190,220,245,.5); background: none; border: 0; cursor: pointer; padding: 8px;
+}
+.skip-boot:hover { color: #fff; }
+
+/* ---------- 主界面 ---------- */
+.page {
+  position: relative; z-index: 10;
+  min-height: 100svh;
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
+  padding: max(112px, 15svh) var(--edge) max(130px, 20svh);
+  pointer-events: none;
+}
+.page a, .page button { pointer-events: auto; }
+
+.brand-top {
+  position: fixed;
+  top: max(26px, 4.8svh); left: var(--edge);
+  z-index: 20;
+  display: flex; align-items: center; gap: 14px;
+  opacity: 0;
+  will-change: opacity, transform;
+}
+.brand-mini { width: 54px; height: 54px; filter: drop-shadow(0 6px 16px rgba(0,0,0,.35)); }
+.brand-word { display: flex; flex-direction: column; gap: 4px; }
+.wordmark {
+  font-size: 26px; font-weight: 900; letter-spacing: .06em; line-height: 1;
+  background: linear-gradient(110deg, #ffffff 0%, #ffffff 34%, #9ee9ff 46%, #ffd58a 50%, #9ee9ff 54%, #ffffff 66%, #ffffff 100%);
+  background-size: 260% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: wordShine 6.5s ease-in-out infinite;
+}
+@keyframes wordShine { 0%, 25% { background-position: 110% 50%; } 85%, 100% { background-position: -60% 50%; } }
+.brand-sub { font-family: var(--font-mono); font-size: 10px; letter-spacing: .2em; color: rgba(205,230,248,.68); }
+
+.kicker {
+  font-family: var(--font-mono); font-size: 12px; letter-spacing: .24em;
+  color: #a9e6f0; margin-bottom: 22px;
+  display: flex; align-items: center; gap: 12px;
+}
+.kicker::before { content: ""; width: 28px; height: 1px; background: #9cdedc; display: inline-block; }
+
+h1.hero-h {
+  margin: 0;
+  font-size: clamp(56px, 7.6vw, 118px);
+  font-weight: 900;
+  line-height: 1.06;
+  letter-spacing: .01em;
+  color: #f6faff;
+  text-shadow: 0 10px 40px rgba(2,10,20,.45);
+}
+.h1-mask { display: block; overflow: hidden; padding-bottom: .06em; margin-bottom: -.04em; }
+.h1-inner { display: block; transform: translateY(115%); will-change: transform; }
+
+.intro {
+  margin: 26px 0 34px;
+  font-size: clamp(15px, 1.25vw, 18px);
+  line-height: 1.9;
+  color: #d4e7f6;
+  max-width: 560px;
+  text-shadow: 0 4px 18px rgba(2,10,20,.5);
+}
+.intro strong { color: #fff; font-weight: 700; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.visit {
+  display: inline-flex; align-items: center; gap: 16px;
+  padding: 16px 28px;
+  border-radius: 999px;
+  background: rgba(240, 249, 255, .95);
+  color: #082036; font-weight: 700; font-size: 16px; letter-spacing: .04em;
+  box-shadow: 0 14px 38px -10px rgba(0,0,0,.45);
+  transition: transform .28s cubic-bezier(.22,1,.36,1), background .25s, box-shadow .25s;
+}
+.visit:hover { transform: translateY(-3px); background: #ffffff; box-shadow: 0 20px 44px -10px rgba(0,0,0,.55); }
+.visit svg { width: 24px; height: 20px; transition: transform .3s; }
+.visit:hover svg { transform: translateX(5px); }
+
+.replay-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 14px 20px; border-radius: 999px;
+  border: 1px solid rgba(210,235,255,.3);
+  background: rgba(8, 28, 48, .38);
+  backdrop-filter: blur(8px);
+  color: #e4f3ff; font-size: 14px; cursor: pointer;
+  transition: background .25s, border-color .25s;
+}
+.replay-btn:hover { background: rgba(14, 48, 76, .6); border-color: rgba(210,235,255,.6); }
+.replay-btn svg { width: 16px; height: 16px; }
+
+.meta-note {
+  margin-top: 20px; font-size: 13px; color: rgba(205,229,246,.78);
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  text-shadow: 0 2px 10px rgba(0,0,0,.5);
+}
+.meta-note a { color: #b9f0e8; border-bottom: 1px solid rgba(185,240,232,.35); }
+
+/* 右下角旧站胶囊 + 倒计时刻度盘 */
+.skip-pill {
+  position: fixed;
+  right: max(5vw, 22px); bottom: max(4.5svh, 22px);
+  z-index: 25;
+  display: flex; align-items: center; gap: 10px;
+  min-height: 50px; padding: 6px 8px 6px 20px;
+  border-radius: 999px;
+  background: rgba(6, 21, 36, .66);
+  border: 1px solid rgba(170, 218, 245, .18);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 14px 34px rgba(0,0,0,.3);
+  font-size: 14px; color: #e6f4ff;
+  opacity: 0;
+}
+.skip-pill > a { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+.skip-pill > a svg { width: 16px; height: 16px; }
+.dial-btn {
+  position: relative; width: 38px; height: 38px; border: 0; padding: 0;
+  background: transparent; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center;
+}
+.dial-btn:hover { background: rgba(255,255,255,.08); }
+.dial-btn svg.ring { position: absolute; inset: 0; width: 38px; height: 38px; transform: rotate(-90deg); }
+.dial-btn circle { fill: none; stroke-width: 2; }
+.dial-btn .rbg { stroke: rgba(156,205,235,.22); }
+.dial-btn .rfg { stroke: var(--sun); stroke-dasharray: 1; stroke-dashoffset: 0; stroke-linecap: round; transition: stroke-dashoffset .9s linear; }
+.dial-txt { font-family: var(--font-mono); font-size: 11px; color: var(--sun); }
+.dial-btn.armed { background: rgba(255,213,138,.12); }
+
+.phase-tag {
+  position: fixed; left: var(--edge); bottom: max(4.5svh, 24px); z-index: 20;
+  font-family: var(--font-mono); font-size: 10.5px; letter-spacing: .18em;
+  color: rgba(200,228,248,.56);
+  display: flex; align-items: center; gap: 12px;
+  opacity: 0;
+}
+.phase-tag b { color: rgba(255,213,138,.9); font-weight: 500; }
+
+/* Toast */
+.toast {
+  position: fixed; top: 26px; left: 50%; transform: translate(-50%, -14px);
+  z-index: 60; padding: 9px 18px; border-radius: 999px;
+  background: rgba(8,26,44,.88); border: 1px solid rgba(156,222,220,.35);
+  color: #d6fff6; font-size: 12.5px;
+  opacity: 0; visibility: hidden; transition: all .3s ease;
+  backdrop-filter: blur(10px);
+}
+.toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+
+@media (max-width: 860px) {
+  .seed-wrap { width: 216px; top: 44%; }
+  .boot-caption { top: calc(44% + 132px); }
+  .page {
+    justify-content: flex-start;
+    align-items: center; text-align: center;
+    padding: 104px 22px 120px;
+  }
+  .brand-top { left: 22px; top: 22px; }
+  .brand-mini { width: 42px; height: 42px; }
+  .wordmark { font-size: 21px; }
+  .brand-sub { font-size: 9px; }
+  .kicker { font-size: 10.5px; letter-spacing: .16em; margin-bottom: 16px; }
+  h1.hero-h { font-size: clamp(44px, 12.5vw, 66px); }
+  .intro { font-size: 14.5px; margin: 20px 0 26px; max-width: 470px; }
+  .actions { justify-content: center; gap: 12px; }
+  .visit { padding: 14px 24px; font-size: 15px; }
+  .replay-btn { padding: 12px 16px; font-size: 13px; }
+  .meta-note { justify-content: center; font-size: 12px; }
+  .phase-tag { display: none; }
+  .scrim {
+    background:
+      linear-gradient(180deg, rgba(5,17,30,.85) 0%, rgba(5,17,30,.58) 50%, rgba(5,17,30,.12) 74%, rgba(5,17,30,.35) 100%);
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- ================= 全幅世界画布 ================= -->
+<canvas id="world" aria-hidden="true"></canvas>
+<div class="scrim" id="scrim"></div>
+
+<!-- ================= 开场中央 Logo（SVG 精确分部件） ================= -->
+<div class="seed-wrap" id="seedWrap">
+  <svg class="seed" id="seedSvg" viewBox="0 0 512 512" fill="none" role="img" aria-label="SteamPlus 标志">
+    <defs>
+      <path id="sh-top" d="M27.6,194.4Q25.5,186.5 26.0,174.5Q26.5,162.5 30.1,151.1Q33.8,139.8 39.8,129.2Q45.8,118.8 56.8,106.2Q67.8,93.8 79.8,84.2Q91.8,74.8 109.2,65.2Q126.8,55.8 143.1,50.1Q159.5,44.5 175.0,41.5Q190.5,38.5 218.0,37.5Q245.5,36.5 260.5,38.0Q275.5,39.5 299.5,44.5Q323.5,49.5 346.9,57.6Q370.2,65.8 372.8,68.8Q375.2,71.8 375.4,74.1Q375.5,76.5 361.4,106.4Q347.2,136.2 342.9,136.9Q338.5,137.5 326.9,132.6Q315.2,127.8 294.4,121.6Q273.5,115.5 249.0,112.5Q224.5,109.5 197.0,112.0Q169.5,114.5 156.6,118.1Q143.8,121.8 135.0,126.5Q126.2,131.2 120.5,136.5Q114.8,141.8 112.6,146.6Q110.5,151.5 111.1,158.4Q111.8,165.2 117.8,172.2Q123.8,179.2 141.6,187.4Q159.5,195.5 194.0,204.5Q228.5,213.5 247.9,220.1Q267.2,226.8 281.8,234.8Q296.2,242.8 306.2,251.8Q316.2,260.8 302.8,273.5Q289.2,286.2 255.8,312.8Q222.2,339.2 217.5,338.8Q212.8,338.2 216.5,334.2Q220.2,330.2 222.9,323.4Q225.5,316.5 224.4,309.1Q223.2,301.8 218.2,295.8Q213.2,289.8 200.4,283.6Q187.5,277.5 146.5,267.5Q105.5,257.5 85.6,249.4Q65.8,241.2 57.2,235.2Q48.8,229.2 43.2,223.2Q37.8,217.2 33.8,209.8Q29.8,202.2 27.6,194.4Z"/>
+      <path id="sh-tail" d="M283.1,394.9Q275.8,395.2 294.8,377.5Q313.8,359.8 338.1,339.6Q362.5,319.5 362.0,324.5Q361.5,329.5 362.6,333.4Q363.8,337.2 370.8,347.8Q377.8,358.2 417.2,393.8Q456.8,429.2 473.5,444.0Q490.2,458.8 490.2,462.5Q490.2,466.2 487.8,468.8Q485.2,471.2 428.4,471.4Q371.5,471.5 367.1,468.9Q362.8,466.2 334.0,434.5Q305.2,402.8 297.9,398.6Q290.5,394.5 283.1,394.9Z"/>
+      <path id="sh-crank" d="M23.0,412.0Q19.5,408.5 20.1,404.1Q20.8,399.8 39.2,376.8Q57.8,353.8 61.6,353.6Q65.5,353.5 102.0,362.5Q138.5,371.5 145.1,363.1Q151.8,354.8 162.2,348.2Q172.8,341.8 180.6,339.6Q188.5,337.5 197.5,337.5Q206.5,337.5 212.5,339.0Q218.5,340.5 222.9,338.4Q227.2,336.2 258.2,311.2Q289.2,286.2 312.2,265.8Q335.2,245.2 335.9,232.4Q336.5,219.5 340.1,206.6Q343.8,193.8 348.8,185.8Q353.8,177.8 359.2,172.2Q364.8,166.8 373.8,161.2Q382.8,155.8 394.1,152.6Q405.5,149.5 414.0,149.5Q422.5,149.5 433.9,152.6Q445.2,155.8 453.8,160.8Q462.2,165.8 469.2,172.8Q476.2,179.8 481.9,190.6Q487.5,201.5 489.5,209.5Q491.5,217.5 491.5,228.0Q491.5,238.5 488.4,248.9Q485.2,259.2 479.8,268.2Q474.2,277.2 463.8,286.2Q453.2,295.2 442.9,299.4Q432.5,303.5 420.0,304.5Q407.5,305.5 397.0,303.5Q386.5,301.5 382.6,303.6Q378.8,305.8 349.8,329.8Q320.8,353.8 295.8,376.2Q270.8,398.8 268.6,403.1Q266.5,407.5 264.4,418.4Q262.2,429.2 259.2,435.2Q256.2,441.2 248.2,450.2Q240.2,459.2 232.8,463.8Q225.2,468.2 216.4,470.9Q207.5,473.5 197.5,473.5Q187.5,473.5 183.5,472.5Q179.5,471.5 170.1,467.4Q160.8,463.2 156.8,460.2Q152.8,457.2 143.5,445.5Q134.2,433.8 80.4,424.6Q26.5,415.5 23.0,412.0Z"/>
+      <path id="sh-arc" d="M161.49,378.88 A43.5,43.5 0 1 1 158.45,424.15"/>
+      <linearGradient id="sBlue" x1="30" y1="100" x2="485" y2="390" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#063f8c"/>
+        <stop offset=".30" stop-color="#0862ba"/>
+        <stop offset=".62" stop-color="#1c86d7"/>
+        <stop offset="1" stop-color="#52b3ef"/>
+      </linearGradient>
+      <linearGradient id="silkGrad" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+        <stop offset=".35" stop-color="#e8fbff" stop-opacity=".28"/>
+        <stop offset=".5" stop-color="#ffffff" stop-opacity=".92"/>
+        <stop offset=".65" stop-color="#fff3d6" stop-opacity=".32"/>
+        <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      </linearGradient>
+      <mask id="logoMask">
+        <use href="#sh-top" fill="#fff"/>
+        <use href="#sh-tail" fill="#fff"/>
+        <use href="#sh-crank" fill="#fff"/>
+        <use href="#sh-arc" stroke="#fff" stroke-width="16" fill="none"/>
+        <circle cx="414.5" cy="227" r="60" fill="#fff"/>
+      </mask>
+    </defs>
+    <g id="gTop"><use href="#sh-top" fill="url(#sBlue)"/></g>
+    <g id="gTail"><use href="#sh-tail" fill="url(#sBlue)"/></g>
+    <g id="gCrank"><use href="#sh-crank" fill="#ffffff"/></g>
+    <g id="gArc"><use href="#sh-arc" fill="none" stroke="#0a2d63" stroke-width="15" stroke-linecap="butt"/></g>
+    <g id="gRing"><circle id="ringCircle" cx="414.5" cy="227" r="51" fill="none" stroke="#0a2d63" stroke-width="16"/></g>
+    <g id="sheenGroup" mask="url(#logoMask)" opacity="0">
+      <rect id="sheenRect" x="-420" y="-120" width="210" height="780" transform="skewX(-24)" fill="url(#silkGrad)"/>
+    </g>
+  </svg>
+</div>
+
+<div class="boot-caption" id="bootCaption">
+  <div class="boot-line" id="bootLine">正在唤醒 SteamPlus 引擎…</div>
+  <div class="boot-bar"><i id="bootBarFill"></i></div>
+  <div class="boot-sub" style="margin-top:10px;">STEAMKIT → STEAMPLUS · FORMING IDENTITY</div>
+</div>
+<button class="skip-boot" id="skipBootBtn" type="button">跳过开场 SKIP →</button>
+<canvas id="formation" aria-hidden="true"></canvas>
+
+<!-- ================= 左上角品牌字标 ================= -->
+<div class="brand-top" id="brandTop">
+  <svg class="brand-mini" viewBox="0 0 512 512" aria-hidden="true">
+    <defs>
+      <linearGradient id="miniBlue" x1="30" y1="100" x2="485" y2="390" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#0b58ab"/><stop offset=".6" stop-color="#258fe0"/><stop offset="1" stop-color="#65bff4"/>
+      </linearGradient>
+    </defs>
+    <path d="M27.6,194.4Q25.5,186.5 26.0,174.5Q26.5,162.5 30.1,151.1Q33.8,139.8 39.8,129.2Q45.8,118.8 56.8,106.2Q67.8,93.8 79.8,84.2Q91.8,74.8 109.2,65.2Q126.8,55.8 143.1,50.1Q159.5,44.5 175.0,41.5Q190.5,38.5 218.0,37.5Q245.5,36.5 260.5,38.0Q275.5,39.5 299.5,44.5Q323.5,49.5 346.9,57.6Q370.2,65.8 372.8,68.8Q375.2,71.8 375.4,74.1Q375.5,76.5 361.4,106.4Q347.2,136.2 342.9,136.9Q338.5,137.5 326.9,132.6Q315.2,127.8 294.4,121.6Q273.5,115.5 249.0,112.5Q224.5,109.5 197.0,112.0Q169.5,114.5 156.6,118.1Q143.8,121.8 135.0,126.5Q126.2,131.2 120.5,136.5Q114.8,141.8 112.6,146.6Q110.5,151.5 111.1,158.4Q111.8,165.2 117.8,172.2Q123.8,179.2 141.6,187.4Q159.5,195.5 194.0,204.5Q228.5,213.5 247.9,220.1Q267.2,226.8 281.8,234.8Q296.2,242.8 306.2,251.8Q316.2,260.8 302.8,273.5Q289.2,286.2 255.8,312.8Q222.2,339.2 217.5,338.8Q212.8,338.2 216.5,334.2Q220.2,330.2 222.9,323.4Q225.5,316.5 224.4,309.1Q223.2,301.8 218.2,295.8Q213.2,289.8 200.4,283.6Q187.5,277.5 146.5,267.5Q105.5,257.5 85.6,249.4Q65.8,241.2 57.2,235.2Q48.8,229.2 43.2,223.2Q37.8,217.2 33.8,209.8Q29.8,202.2 27.6,194.4Z" fill="url(#miniBlue)"/>
+    <path d="M283.1,394.9Q275.8,395.2 294.8,377.5Q313.8,359.8 338.1,339.6Q362.5,319.5 362.0,324.5Q361.5,329.5 362.6,333.4Q363.8,337.2 370.8,347.8Q377.8,358.2 417.2,393.8Q456.8,429.2 473.5,444.0Q490.2,458.8 490.2,462.5Q490.2,466.2 487.8,468.8Q485.2,471.2 428.4,471.4Q371.5,471.5 367.1,468.9Q362.8,466.2 334.0,434.5Q305.2,402.8 297.9,398.6Q290.5,394.5 283.1,394.9Z" fill="url(#miniBlue)"/>
+    <path d="M23.0,412.0Q19.5,408.5 20.1,404.1Q20.8,399.8 39.2,376.8Q57.8,353.8 61.6,353.6Q65.5,353.5 102.0,362.5Q138.5,371.5 145.1,363.1Q151.8,354.8 162.2,348.2Q172.8,341.8 180.6,339.6Q188.5,337.5 197.5,337.5Q206.5,337.5 212.5,339.0Q218.5,340.5 222.9,338.4Q227.2,336.2 258.2,311.2Q289.2,286.2 312.2,265.8Q335.2,245.2 335.9,232.4Q336.5,219.5 340.1,206.6Q343.8,193.8 348.8,185.8Q353.8,177.8 359.2,172.2Q364.8,166.8 373.8,161.2Q382.8,155.8 394.1,152.6Q405.5,149.5 414.0,149.5Q422.5,149.5 433.9,152.6Q445.2,155.8 453.8,160.8Q462.2,165.8 469.2,172.8Q476.2,179.8 481.9,190.6Q487.5,201.5 489.5,209.5Q491.5,217.5 491.5,228.0Q491.5,238.5 488.4,248.9Q485.2,259.2 479.8,268.2Q474.2,277.2 463.8,286.2Q453.2,295.2 442.9,299.4Q432.5,303.5 420.0,304.5Q407.5,305.5 397.0,303.5Q386.5,301.5 382.6,303.6Q378.8,305.8 349.8,329.8Q320.8,353.8 295.8,376.2Q270.8,398.8 268.6,403.1Q266.5,407.5 264.4,418.4Q262.2,429.2 259.2,435.2Q256.2,441.2 248.2,450.2Q240.2,459.2 232.8,463.8Q225.2,468.2 216.4,470.9Q207.5,473.5 197.5,473.5Q187.5,473.5 183.5,472.5Q179.5,471.5 170.1,467.4Q160.8,463.2 156.8,460.2Q152.8,457.2 143.5,445.5Q134.2,433.8 80.4,424.6Q26.5,415.5 23.0,412.0Z" fill="#ffffff"/>
+    <path d="M161.49,378.88 A43.5,43.5 0 1 1 158.45,424.15" fill="none" stroke="#0a2d63" stroke-width="15" stroke-linecap="butt"/>
+    <circle cx="414.5" cy="227" r="51" fill="none" stroke="#0a2d63" stroke-width="16"/>
+  </svg>
+  <div class="brand-word">
+    <div class="wordmark">STEAMPLUS</div>
+    <div class="brand-sub">FORMERLY STEAMKIT</div>
+  </div>
+</div>
+
+<!-- ================= 主文案 ================= -->
+<main class="page">
+  <div class="kicker rev-fade" data-t="2.35">STEAMKIT 正式升级 · 品牌焕新计划</div>
+  <h1 class="hero-h">
+    <span class="h1-mask"><span class="h1-inner" data-t="2.45">全新官网</span></span>
+    <span class="h1-mask"><span class="h1-inner" data-t="2.62">正在搭建</span></span>
+  </h1>
+  <p class="intro rev-fade" data-t="2.85">
+    原 <strong>SteamKit</strong> 浏览器扩展正式更名为 <strong>SteamPlus</strong>。我们正在重铸扩展体验、24 项增强模块与全新官网。新站上线前，原扩展站照常开放。
+  </p>
+  <div class="actions rev-fade" data-t="3.05">
+    <a class="visit" href="https://steamkit.steamvault.cn/" target="_blank" rel="noopener noreferrer">
+      进入原扩展站
+      <svg viewBox="0 0 28 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h23m-8-8 8 8-8 8"/></svg>
+    </a>
+    <button class="replay-btn" id="replayBtn" type="button" title="重新播放 Logo 拼合与场景转换动画">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+      重播开场动画
+    </button>
+  </div>
+  <div class="meta-note rev-fade" data-t="3.25">
+    <span>社区与脚本详情仍可访问：</span><a href="https://www.steamkit.cn/" target="_blank" rel="noopener noreferrer">www.steamkit.cn ↗</a>
+  </div>
+</main>
+
+<div class="phase-tag" id="phaseTag">BUILD STATUS · <b>云海破晓 / 构筑中</b></div>
+
+<!-- 右下角旧站入口与倒计时刻度盘 -->
+<div class="skip-pill" id="skipPill">
+  <a href="https://steamkit.steamvault.cn/" target="_blank" rel="noopener noreferrer">
+    进入旧站
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+  </a>
+  <button class="dial-btn" id="dialBtn" type="button" title="点击开启或取消 15 秒后自动跳转旧站" aria-pressed="false">
+    <svg class="ring" viewBox="0 0 32 32"><circle class="rbg" cx="16" cy="16" r="13"/><circle class="rfg" id="dialArc" cx="16" cy="16" r="13" pathLength="1"/></svg>
+    <span class="dial-txt" id="dialTxt">15</span>
+  </button>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+<div class="grain"></div>
+
+<script>
+(() => {
+  'use strict';
+  const TAU = Math.PI * 2;
+  const D = {
+    top: document.getElementById('sh-top').getAttribute('d'),
+    tail: document.getElementById('sh-tail').getAttribute('d'),
+    crank: document.getElementById('sh-crank').getAttribute('d')
+  };
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const easeInOut = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const easeOutCubic = x => 1 - Math.pow(1 - clamp(x), 3);
+  const easeInOutCubic = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+  const easeOutQuart = x => 1 - Math.pow(1 - clamp(x), 4);
+  const easeOutBack = x => {
+    x = clamp(x);
+    const c1 = 1.15, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+  };
+  const colorMix = (c1, c2, k) => `rgb(${Math.round(lerp(c1[0],c2[0],k))},${Math.round(lerp(c1[1],c2[1],k))},${Math.round(lerp(c1[2],c2[2],k))})`;
+
+  const world = document.getElementById('world');
+  const wctx = world.getContext('2d');
+  const form = document.getElementById('formation');
+  const fctx = form.getContext('2d');
+  const seedWrap = document.getElementById('seedWrap');
+  const bootCaption = document.getElementById('bootCaption');
+  const bootLine = document.getElementById('bootLine');
+  const bootBarFill = document.getElementById('bootBarFill');
+  const skipBootBtn = document.getElementById('skipBootBtn');
+  const scrim = document.getElementById('scrim');
+  const brandTop = document.getElementById('brandTop');
+  const skipPill = document.getElementById('skipPill');
+  const phaseTag = document.getElementById('phaseTag');
+
+  const partEls = [
+    { el: document.getElementById('gTop'), cx: 225, cy: 175, sx: -210, sy: -180, rot: -58, sc: 0.62, delay: 0.00 },
+    { el: document.getElementById('gTail'), cx: 395, cy: 425, sx: 235, sy: 190, rot: 72, sc: 0.68, delay: 0.12 },
+    { el: document.getElementById('gCrank'), cx: 260, cy: 320, sx: 120, sy: -250, rot: 95, sc: 0.72, delay: 0.24 },
+    { el: document.getElementById('gArc'), cx: 197, cy: 404, sx: -220, sy: 175, rot: -125, sc: 0.45, delay: 0.34 },
+    { el: document.getElementById('gRing'), cx: 414.5, cy: 227, sx: 215, sy: -190, rot: 0, sc: 0.2, delay: 0.42 }
+  ];
+  const ringCircle = document.getElementById('ringCircle');
+  ringCircle.style.strokeDasharray = '330';
+  ringCircle.style.strokeDashoffset = '330';
+
+  const sheenGroup = document.getElementById('sheenGroup');
+  const sheenRect = document.getElementById('sheenRect');
+  const fadeEls = Array.from(document.querySelectorAll('.rev-fade'));
+  const h1Inners = Array.from(document.querySelectorAll('.h1-inner'));
+
+  /* ---------------- 粒子重组数据（从 SVG 真实路径内部采样） ---------------- */
+  let particles = [];
+  let stars = [];
+  let clouds = [];
+  let birds = [];
+  let W = 0, H = 0, DPR = 1;
+  let seedRect = { left: 0, top: 0, width: 280, height: 280 };
+
+  function samplePath(d, count) {
+    const p2 = new Path2D(d);
+    const oc = document.createElement('canvas');
+    const c2 = oc.getContext('2d');
+    const pts = [];
+    let guard = 0;
+    while (pts.length < count && guard++ < count * 60) {
+      const x = Math.random() * 512, y = Math.random() * 512;
+      if (c2.isPointInPath(p2, x, y)) pts.push({ x, y });
+    }
+    return pts;
+  }
+
+  function buildParticles() {
+    const pTop = samplePath(D.top, 340);
+    const pTail = samplePath(D.tail, 135);
+    const pCrank = samplePath(D.crank, 175);
+    particles = [];
+    const addGroup = (arr, kind) => {
+      for (const pt of arr) {
+        const ang = Math.random() * TAU;
+        const dist = Math.max(W, H) * (0.45 + Math.random() * 0.45);
+        particles.push({
+          tx: pt.x, ty: pt.y, kind,
+          sx: Math.cos(ang) * dist, sy: Math.sin(ang) * dist,
+          delay: Math.random() * 0.48,
+          dur: 0.95 + Math.random() * 0.45,
+          size: kind === 'white' ? 1.6 + Math.random() * 1.8 : 1.3 + Math.random() * 2.1,
+          curve: (Math.random() - 0.5) * 160,
+          driftAng: Math.random() * TAU
+        });
+      }
+    };
+    addGroup(pTop, 'blue');
+    addGroup(pTail, 'blue');
+    addGroup(pCrank, 'white');
+  }
+
+  function computeSun() {
+    const mobile = W <= 860;
+    return mobile
+      ? { x: W * 0.5, y: H * 0.79, r: Math.min(W, H) * 0.135, horizon: H * 0.87 }
+      : { x: W * 0.705, y: H * 0.345, r: Math.min(W, H) * 0.12, horizon: H * 0.635 };
+  }
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    for (const c of [world, form]) {
+      c.width = Math.round(W * DPR);
+      c.height = Math.round(H * DPR);
+    }
+    wctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    fctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    seedRect = seedWrap.getBoundingClientRect();
+    stars = [];
+    const n = Math.min(180, Math.floor(W * H / 9000));
+    for (let i = 0; i < n; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, r: 0.5 + Math.random() * 1.3, ph: Math.random() * TAU });
+    clouds = [];
+    for (let i = 0; i < 16; i++) clouds.push({ x: Math.random() * W * 1.4 - W * 0.2, y: H * (0.48 + Math.random() * 0.28), r: 90 + Math.random() * 190, sp: 3 + Math.random() * 9, al: 0.04 + Math.random() * 0.08 });
+    birds = [];
+    for (let i = 0; i < 8; i++) birds.push({ ox: Math.random() * W * 0.5, oy: H * (0.18 + Math.random() * 0.2), sp: 12 + Math.random() * 12, ph: i * 1.3, sc: 0.6 + Math.random() * 0.6 });
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  buildParticles();
+
+  /* ---------------- 绘画函数：夜空 ---------------- */
+  function drawNight(ctx, t, alpha = 1) {
+    if (alpha <= 0.001) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#040c18');
+    g.addColorStop(0.55, '#081b2f');
+    g.addColorStop(1, '#0c2740');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    const halo = ctx.createRadialGradient(W * 0.5, H * 0.45, 0, W * 0.5, H * 0.45, Math.min(W, H) * 0.45);
+    halo.addColorStop(0, 'rgba(36,130,210,0.16)');
+    halo.addColorStop(1, 'rgba(36,130,210,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, W, H);
+
+    for (const s of stars) {
+      const a = 0.2 + 0.45 * Math.abs(Math.sin(t * 1.4 + s.ph));
+      ctx.fillStyle = `rgba(175,220,255,${a.toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* ---------------- 绘画函数：原创「蒸汽云海 · 破晓」全幅场景 ---------------- */
+  function drawWorld(ctx, t, sunOverride = null) {
+    const sun = sunOverride || computeSun();
+    const blueMix = sun.blueMix || 0;
+    const breath = Math.sin(t * 0.35) * 0.5 + 0.5;
+
+    // 1. 天空底色
+    const sky = ctx.createLinearGradient(0, 0, 0, sun.horizon + 40);
+    sky.addColorStop(0, '#071c31');
+    sky.addColorStop(0.32, '#12486a');
+    sky.addColorStop(0.62, '#3d8ea3');
+    sky.addColorStop(0.85, '#8cc1bf');
+    sky.addColorStop(1, '#e8c993');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. 太阳大气暖晕
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const warm = ctx.createRadialGradient(sun.x, sun.y, sun.r * 0.4, sun.x, sun.y, sun.r * 6.5);
+    warm.addColorStop(0, `rgba(255,196,110,${((0.36 + breath * 0.06) * (1 - blueMix * 0.85)).toFixed(3)})`);
+    warm.addColorStop(0.35, `rgba(255,178,100,${(0.15 * (1 - blueMix * 0.85)).toFixed(3)})`);
+    warm.addColorStop(1, 'rgba(255,170,90,0)');
+    ctx.fillStyle = warm;
+    ctx.fillRect(0, 0, W, sun.horizon + 60);
+
+    // 旋转光束
+    ctx.translate(sun.x, sun.y);
+    for (let i = 0; i < 10; i++) {
+      const a = i * (TAU / 10) + t * 0.035;
+      ctx.save();
+      ctx.rotate(a);
+      const rg = ctx.createLinearGradient(0, 0, sun.r * 7, 0);
+      rg.addColorStop(0, 'rgba(255,230,170,0.055)');
+      rg.addColorStop(1, 'rgba(255,230,170,0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.moveTo(sun.r * 0.8, -sun.r * 0.12);
+      ctx.lineTo(sun.r * 7, -sun.r * 0.9);
+      ctx.lineTo(sun.r * 7, sun.r * 0.9);
+      ctx.lineTo(sun.r * 0.8, sun.r * 0.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 太阳光晕与本体
+    const corona = ctx.createRadialGradient(sun.x, sun.y, sun.r * 0.85, sun.x, sun.y, sun.r * 2.5);
+    corona.addColorStop(0, `rgba(${Math.round(lerp(94,255,blueMix? 1-blueMix : 1))},${Math.round(lerp(196,244,1-blueMix))},${Math.round(lerp(255,210,1-blueMix))},0.65)`);
+    corona.addColorStop(0.4, `rgba(${Math.round(lerp(255,70,1-blueMix))},${Math.round(lerp(212,160,1-blueMix))},130,${(0.22*(1-blueMix*0.4)).toFixed(3)})`);
+    corona.addColorStop(1, 'rgba(255,200,110,0)');
+    ctx.fillStyle = corona;
+    ctx.beginPath(); ctx.arc(sun.x, sun.y, sun.r * 2.5, 0, TAU); ctx.fill();
+
+    const disc = ctx.createLinearGradient(0, sun.y - sun.r, 0, sun.y + sun.r);
+    disc.addColorStop(0, colorMix([255, 249, 230], [46, 158, 235], blueMix));
+    disc.addColorStop(1, colorMix([255, 210, 122], [14, 95, 182], blueMix));
+    ctx.fillStyle = disc;
+    ctx.beginPath(); ctx.arc(sun.x, sun.y, sun.r, 0, TAU); ctx.fill();
+
+    // 3. 远山与漂浮铸造浮岛剪影（三层视差）
+    const layers = [
+      { col: 'rgba(64,132,150,0.55)', amp: 34, base: sun.horizon - 14, seed: 1.4, off: 6 },
+      { col: 'rgba(36,96,120,0.72)', amp: 52, base: sun.horizon + 4, seed: 3.1, off: 12 },
+      { col: '#173f59', amp: 44, base: sun.horizon + 18, seed: 5.7, off: 20 }
+    ];
+    layers.forEach((L, li) => {
+      ctx.fillStyle = L.col;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let x = 0; x <= W + 20; x += 18) {
+        const u = x * 0.0042 + L.seed + li * 2.7;
+        const ridge = Math.sin(u) * 0.55 + Math.sin(u * 2.3 + 1.2) * 0.28 + Math.sin(u * 5.1) * 0.12;
+        // 左侧山脉略高，衬托标题；右侧留低让太阳升起
+        const sideBoost = (1 - clamp(x / (W * 0.62))) * (li === 0 ? 85 : 50);
+        const y = L.base - sideBoost - Math.abs(ridge) * L.amp * 1.6 - 8 * Math.sin(t * 0.2 + x * 0.002);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H);
+      ctx.closePath();
+      ctx.fill();
+      // 雾气横带
+      const mist = ctx.createLinearGradient(0, L.base - 20, 0, L.base + 60);
+      mist.addColorStop(0, 'rgba(200,232,228,0)');
+      mist.addColorStop(0.6, 'rgba(214,236,226,0.13)');
+      mist.addColorStop(1, 'rgba(214,236,226,0)');
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, L.base - 20, W, 80);
+    });
+
+    // 右侧远处的蒸汽铸造烟囱剪影与上升的蒸汽团
+    const fx = W * 0.875, fy = sun.horizon + 6;
+    ctx.fillStyle = 'rgba(23,63,89,0.92)';
+    ctx.fillRect(fx - 18, fy - 78, 22, 82);
+    ctx.fillRect(fx + 10, fy - 108, 18, 112);
+    ctx.fillRect(fx - 30, fy - 26, 74, 30);
+    for (let k = 0; k < 12; k++) {
+      const ph = ((t * 0.22 + k / 12) % 1);
+      const px = fx + 19 + Math.sin(ph * 5 + k) * 12 + ph * 38;
+      const py = fy - 110 - ph * 150;
+      const pr = 8 + ph * 36;
+      const pg = ctx.createRadialGradient(px, py, 0, px, py, pr);
+      pg.addColorStop(0, `rgba(235,244,240,${(1 - ph) * 0.28})`);
+      pg.addColorStop(1, 'rgba(235,244,240,0)');
+      ctx.fillStyle = pg;
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, TAU); ctx.fill();
+    }
+
+    // 4. 云海镜面（蒸汽之海）与金色波光带
+    const sea = ctx.createLinearGradient(0, sun.horizon, 0, H);
+    sea.addColorStop(0, '#2b7388');
+    sea.addColorStop(0.25, '#1b526d');
+    sea.addColorStop(1, '#071e33');
+    ctx.fillStyle = sea;
+    ctx.fillRect(0, sun.horizon, W, H - sun.horizon);
+
+    // 太阳倒影核心柔光
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const refl = ctx.createRadialGradient(sun.x, sun.horizon + 40, 0, sun.x, sun.horizon + 70, sun.r * 5.5);
+    refl.addColorStop(0, 'rgba(255,205,120,0.32)');
+    refl.addColorStop(1, 'rgba(255,205,120,0)');
+    ctx.fillStyle = refl;
+    ctx.fillRect(0, sun.horizon, W, H - sun.horizon);
+    ctx.restore();
+
+    // 波光闪烁碎金
+    for (let i = 0; i < 95; i++) {
+      const frac = i / 95;
+      const y = sun.horizon + 3 + Math.pow(frac, 1.35) * (H - sun.horizon - 20);
+      const spread = sun.r * (0.5 + frac * 4.8);
+      const wave = Math.sin(i * 12.7 + t * 2.1) * spread * 0.55 + Math.sin(i * 4.3 - t * 1.4) * spread * 0.3;
+      const x = sun.x + wave;
+      const w = (8 + 26 * Math.abs(Math.sin(i * 3.7 + t * 3.3))) * (0.5 + frac * 1.3);
+      const a = (1 - frac * 0.72) * (0.22 + 0.3 * Math.abs(Math.sin(t * 3.5 + i)));
+      ctx.fillStyle = `rgba(255,222,150,${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y, w, 1.4 + frac * 2.4, 2);
+      ctx.fill();
+    }
+
+    // 5. 流动蒸汽云层（径向柔雾）
+    for (const c of clouds) {
+      const cx = ((c.x + t * c.sp) % (W * 1.4)) - W * 0.2;
+      const g = ctx.createRadialGradient(cx, c.y, c.r * 0.1, cx, c.y, c.r);
+      g.addColorStop(0, `rgba(220,244,246,${c.al})`);
+      g.addColorStop(1, 'rgba(220,244,246,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, c.y, c.r, 0, TAU); ctx.fill();
+    }
+
+    // 6. 飞鸟剪影
+    ctx.strokeStyle = 'rgba(12,40,62,0.7)';
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    for (const b of birds) {
+      const bx = ((b.ox + t * b.sp) % (W * 0.85)) + W * 0.18;
+      const by = b.oy + Math.sin(t * 0.8 + b.ph) * 8;
+      const flap = Math.sin(t * 4.2 + b.ph) * 5 * b.sc;
+      ctx.beginPath();
+      ctx.moveTo(bx - 9 * b.sc, by - flap);
+      ctx.quadraticCurveTo(bx - 3 * b.sc, by - 3 * b.sc, bx, by);
+      ctx.quadraticCurveTo(bx + 3 * b.sc, by - 3 * b.sc, bx + 9 * b.sc, by - flap);
+      ctx.stroke();
+    }
+
+    // 7. 前景暗礁/蒸汽剪影，压稳构图
+    ctx.fillStyle = '#061a2b';
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(0, H * 0.88);
+    ctx.quadraticCurveTo(W * 0.06, H * 0.84, W * 0.14, H * 0.94);
+    ctx.quadraticCurveTo(W * 0.21, H * 0.96, W * 0.26, H);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  /* ---------------- 粒子重组与涟漪绘制 ---------------- */
+  function drawFormation(t) {
+    fctx.clearRect(0, 0, W, H);
+    if (t > 2.85) return;
+    const rl = seedWrap.getBoundingClientRect();
+    const unit = rl.width / 512;
+    const ox = rl.left, oy = rl.top;
+
+    for (const p of particles) {
+      const p0 = clamp((t - p.delay) / p.dur);
+      const k = easeInOutCubic(p0);
+      // 起点围绕 Logo 中心外圈
+      const hx = ox + p.tx * unit, hy = oy + p.ty * unit;
+      const sx = W * 0.5 + p.sx, sy = H * 0.45 + p.sy;
+      let x = lerp(sx, hx, k), y = lerp(sy, hy, k);
+      const bell = Math.sin(p0 * Math.PI);
+      x += p.curve * bell;
+      y -= p.curve * 0.5 * bell;
+
+      let alpha = clamp(p0 * 4) * (0.45 + 0.55 * k);
+      let size = p.size;
+      if (t > 1.62) {
+        const out = (t - 1.62) / 1.1;
+        x += Math.cos(p.driftAng) * out * 85;
+        y += Math.sin(p.driftAng) * out * 85 - out * 45;
+        alpha *= clamp(1 - out);
+        size *= (1 - out * 0.4);
+      }
+      if (alpha <= 0.01) continue;
+      fctx.fillStyle = p.kind === 'white' ? `rgba(240,252,255,${alpha.toFixed(3)})` : (p.kind === 'blue' ? `rgba(86,190,250,${alpha.toFixed(3)})` : `rgba(255,213,138,${alpha.toFixed(3)})`);
+      fctx.beginPath(); fctx.arc(x, y, size, 0, TAU); fctx.fill();
+    }
+
+    // 能量涟漪：1.55s 起从圆环位置扩散
+    for (let i = 0; i < 3; i++) {
+      const rt = t - (1.5 + i * 0.32);
+      if (rt <= 0 || rt > 2.2) continue;
+      const p = rt / 2.2;
+      const cx = ox + 414.5 * unit, cy = oy + 227 * unit;
+      const r = rl.width * (0.22 + easeOutCubic(p) * 1.5);
+      fctx.strokeStyle = `rgba(${i === 1 ? '255,213,138' : '110,205,250'},${((1 - p) * 0.38).toFixed(3)})`;
+      fctx.lineWidth = 1.5;
+      fctx.beginPath(); fctx.arc(cx, cy, r, 0, TAU); fctx.stroke();
+    }
+  }
+
+  /* ---------------- 统一主时间轴渲染 ---------------- */
+  let t0 = performance.now();
+  let seekMode = null;
+  let replayCount = 0;
+
+  function applyPartTransform(el, cx, cy, tx, ty, rot, scale) {
+    el.setAttribute('transform', `translate(${cx + tx},${cy + ty}) rotate(${rot}) scale(${scale}) translate(${-cx},${-cy})`);
+  }
+
+  function render(t) {
+    // 1. Logo 各部件拼合进度与转换消散
+    const morph = easeInOutCubic((t - 2.75) / 1.95);
+    const fadeLogo = 1 - clamp((t - 2.75) / 0.65);
+
+    partEls.forEach((p, i) => {
+      const k = easeOutBack((t - (0.06 + p.delay)) / 1.12);
+      const scatter = easeInOutCubic(clamp((t - 2.72) / 0.85));
+      const dirX = (p.cx - 256) / 180, dirY = (p.cy - 256) / 180;
+      const tx = p.sx * (1 - k) + dirX * scatter * 90;
+      const ty = p.sy * (1 - k) + dirY * scatter * 90 - scatter * 24;
+      const rot = p.rot * (1 - k);
+      const sc = lerp(p.sc, 1, k) * (1 + scatter * 0.15);
+      applyPartTransform(p.el, p.cx, p.cy, tx, ty, rot, sc);
+      p.el.style.opacity = fadeLogo.toFixed(3);
+    });
+    // 蓝环描边绘制
+    const ringDraw = clamp((t - 0.38) / 1.05);
+    ringCircle.style.strokeDashoffset = (330 * (1 - easeInOutCubic(ringDraw))).toFixed(1);
+
+    // 绸缎扫光 1.72 → 2.66
+    if (t >= 1.72 && t <= 2.58) {
+      const sp = easeInOutCubic((t - 1.75) / 0.8);
+      sheenGroup.style.opacity = '1';
+      sheenRect.setAttribute('x', lerp(-520, 760, sp).toFixed(1));
+    } else {
+      sheenGroup.style.opacity = '0';
+    }
+
+    // 整体 Logo 位置与轻微缩放
+    seedRect = seedWrap.getBoundingClientRect();
+    const settleScale = 1 + 0.018 * Math.sin(t * 3.2) * clamp(1 - Math.abs(t - 1.8));
+    seedWrap.style.transform = `translate(-50%, -50%) scale(${settleScale.toFixed(4)})`;
+    seedWrap.style.opacity = fadeLogo.toFixed(3);
+    seedWrap.style.visibility = fadeLogo <= 0.002 ? 'hidden' : 'visible';
+
+    // 开场字幕与进度条
+    if (t < 2.85) {
+      const capA = clamp(t / 0.4) * (1 - clamp((t - 2.2) / 0.55));
+      bootCaption.style.opacity = capA.toFixed(3);
+      bootCaption.style.visibility = capA <= 0.01 ? 'hidden' : 'visible';
+      bootLine.textContent = t < 0.9 ? '正在唤醒 SteamPlus 部件…' : (t < 1.7 ? '缎带与连杆校准 · 拼合轮廓…' : '丝绸铸光完成 · 即将开启新场景');
+      bootBarFill.style.width = (clamp(t / 2.3) * 100).toFixed(1) + '%';
+      skipBootBtn.style.opacity = (1 - clamp((t - 2.1) / 0.4)).toFixed(2);
+      skipBootBtn.style.visibility = t > 2.6 ? 'hidden' : 'visible';
+    } else {
+      bootCaption.style.opacity = '0';
+      bootCaption.style.visibility = 'hidden';
+      skipBootBtn.style.visibility = 'hidden';
+    }
+
+    // 2. 世界画布：圆环膨胀展开场景
+    const m = easeInOutCubic((t - 2.75) / 1.95);
+    if (t < 2.75) {
+      drawNight(wctx, t, 1);
+    } else {
+      // 大圆外白边中心与半径（Logo 坐标 414.5,227，外白半径约 77）
+      const unit = seedRect.width / 512;
+      const rx0 = seedRect.left + 414.5 * unit;
+      const ry0 = seedRect.top + 227 * unit;
+      const rr0 = 77 * unit;
+      const sun = computeSun();
+      const ax = lerp(rx0, sun.x, m);
+      const ay = lerp(ry0, sun.y, m);
+      const openP = easeInOutCubic(clamp((t - 2.8) / 2.0));
+      const ar = lerp(rr0, Math.hypot(W, H) * 1.12, easeOutQuart(openP));
+
+      drawNight(wctx, t, 1 - openP);
+
+      const sunState = {
+        x: ax, y: ay,
+        r: lerp(rr0, sun.r, m),
+        horizon: sun.horizon,
+        blueMix: clamp(1 - m * 1.2)
+      };
+      wctx.save();
+      wctx.beginPath(); wctx.arc(ax, ay, ar, 0, TAU); wctx.clip();
+      drawWorld(wctx, t, sunState);
+      wctx.restore();
+
+      // 光圈外沿发光描边
+      const rimA = (1 - openP) * 0.85;
+      if (rimA > 0.01) {
+        wctx.save();
+        wctx.strokeStyle = `rgba(120,210,255,${rimA.toFixed(3)})`;
+        wctx.lineWidth = 3;
+        wctx.shadowColor = 'rgba(102,200,255,0.8)';
+        wctx.shadowBlur = 24;
+        wctx.beginPath(); wctx.arc(ax, ay, ar, 0, TAU); wctx.stroke();
+        wctx.restore();
+      }
+    }
+
+    // 3. 主文案与品牌错开浮现
+    scrim.style.opacity = easeInOut(clamp((t - 2.7) / 1.4)).toFixed(3);
+
+    const bt = easeOutCubic((t - 2.4) / 0.9);
+    brandTop.style.opacity = bt.toFixed(3);
+    brandTop.style.transform = `translateY(${((1 - bt) * -18).toFixed(1)}px)`;
+
+    for (const el of fadeEls) {
+      const ts = parseFloat(el.dataset.t || '2.5');
+      const p = easeOutCubic((t - ts) / 0.95);
+      el.style.opacity = p.toFixed(3);
+      el.style.transform = `translateY(${((1 - p) * 28).toFixed(1)}px)`;
+    }
+    for (const el of h1Inners) {
+      const ts = parseFloat(el.dataset.t || '2.5');
+      const p = easeOutCubic((t - ts) / 1.05);
+      el.style.transform = `translateY(${((1 - p) * 115).toFixed(2)}%)`;
+    }
+
+    const sp = easeOutCubic((t - 3.3) / 0.9);
+    skipPill.style.opacity = sp.toFixed(3);
+    skipPill.style.transform = `translateY(${((1 - sp) * 18).toFixed(1)}px)`;
+    skipPill.style.pointerEvents = sp > 0.6 ? 'auto' : 'none';
+    skipPill.style.visibility = sp <= 0.01 ? 'hidden' : 'visible';
+
+    phaseTag.style.opacity = (easeOutCubic((t - 3.6) / 1) * 0.95).toFixed(3);
+
+    drawFormation(t);
+  }
+
+  function loop(now) {
+    if (window.innerWidth !== W || window.innerHeight !== H) resize();
+    const t = seekMode !== null ? seekMode : (now - t0) / 1000;
+    render(t);
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // 供调试/预览精确定位任意时间点
+  window.__seek = sec => { seekMode = sec; };
+  window.__play = () => { seekMode = null; t0 = performance.now(); };
+
+  function replay() {
+    seekMode = null;
+    t0 = performance.now();
+    replayCount++;
+    buildParticles();
+  }
+  document.getElementById('replayBtn').addEventListener('click', replay);
+  skipBootBtn.addEventListener('click', () => { seekMode = 6.5; });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && (seekMode === null ? (performance.now() - t0) / 1000 < 2.8 : seekMode < 2.8)) seekMode = 6.5;
+  });
+
+  /* ---------------- 倒计时刻度盘（点击开启/取消 15s 自动跳转） ---------------- */
+  const dialBtn = document.getElementById('dialBtn');
+  const dialArc = document.getElementById('dialArc');
+  const dialTxt = document.getElementById('dialTxt');
+  const toast = document.getElementById('toast');
+  let cdTimer = null, cdLeft = 15, toastT = null;
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => toast.classList.remove('show'), 2400);
+  }
+  function resetDial() {
+    clearInterval(cdTimer); cdTimer = null;
+    dialBtn.classList.remove('armed');
+    dialBtn.setAttribute('aria-pressed', 'false');
+    dialArc.style.transition = 'none';
+    dialArc.style.strokeDashoffset = '0';
+    void dialArc.getBoundingClientRect();
+    dialArc.style.transition = '';
+    dialTxt.textContent = '15';
+  }
+  dialBtn.addEventListener('click', () => {
+    if (cdTimer) {
+      resetDial();
+      showToast('已取消自动跳转，您可以继续浏览');
+      return;
+    }
+    cdLeft = 15;
+    dialBtn.classList.add('armed');
+    dialBtn.setAttribute('aria-pressed', 'true');
+    dialTxt.textContent = cdLeft;
+    showToast('已开启 15 秒倒计时，再次点击圆环可取消');
+    cdTimer = setInterval(() => {
+      cdLeft--;
+      dialTxt.textContent = Math.max(0, cdLeft);
+      dialArc.style.strokeDashoffset = (1 - cdLeft / 15).toFixed(3);
+      if (cdLeft <= 0) {
+        resetDial();
+        window.open('https://steamkit.steamvault.cn/', '_blank', 'noopener');
+      }
+    }, 1000);
+  });
+
+  // 点击背景场景，激起一圈晨光涟漪
+  world.addEventListener('pointerdown', e => {
+    const t = seekMode !== null ? seekMode : (performance.now() - t0) / 1000;
+    if (t < 4.5) return;
+    const x = e.clientX, y = e.clientY;
+    const start = performance.now();
+    function rip(now) {
+      const p = (now - start) / 1100;
+      if (p >= 1) return;
+      wctx.save();
+      wctx.strokeStyle = `rgba(255,230,170,${(0.35 * (1 - p)).toFixed(3)})`;
+      wctx.lineWidth = 1.5;
+      wctx.beginPath(); wctx.arc(x, y, 20 + p * 220, 0, TAU); wctx.stroke();
+      wctx.restore();
+      requestAnimationFrame(rip);
+    }
+  });
+})();
+</script>
+</body>
+</html>
